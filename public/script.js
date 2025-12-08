@@ -237,6 +237,24 @@ function createMessageElement(data) {
         messageImage.alt = 'Shared image';
         messageImage.onclick = () => window.open(data.imageUrl, '_blank');
         messageBubble.appendChild(messageImage);
+
+        if (data.label) {
+            const predLabel = document.createElement('div');
+            predLabel.className = 'prediction-label';
+
+            if (["very_offensive", "hateful_offensive"].includes(data.label.toLowerCase())) {
+                predLabel.classList.add('offensive');
+            } else if (["slight_offensive"].includes(data.label.toLowerCase())) {
+                predLabel.classList.add('slight');
+            } else {
+               predLabel.classList.add('not_offensive');
+            }
+
+        predLabel.textContent = data.label.replaceAll("_", " ");
+        messageBubble.appendChild(predLabel);
+        }
+
+
     }
     
     // Add metadata
@@ -342,45 +360,62 @@ function insertEmoji(emoji) {
 }
 
 function handleImageUpload(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    
-    // Validate file type
-    if (!file.type.startsWith('image/')) {
-        alert('Please select an image file');
-        return;
-    }
-    
-    // Validate file size (5MB limit)
-    if (file.size > 5 * 1024 * 1024) {
-        alert('File size must be less than 5MB');
-        return;
-    }
-    
-    // Upload file
-    const formData = new FormData();
-    formData.append('image', file);
-    
-    fetch('/upload', {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  if (!file.type.startsWith('image/')) {
+    alert('Please select an image file');
+    return;
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    alert('File size must be less than 5MB');
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append('image', file);
+
+  fetch('/upload', {
+    method: 'POST',
+    body: formData
+  })
+  .then(response => response.json())
+  .then(data => {
+    if (data.imageUrl) {
+      // Step 2: Send image URL to backend for model prediction
+      fetch('/check-offensive', {
         method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.imageUrl) {
-            socket.emit('image-upload', { imageUrl: data.imageUrl });
-        } else {
-            alert('Upload failed');
-        }
-    })
-    .catch(error => {
-        console.error('Upload error:', error);
-        alert('Upload failed');
-    });
-    
-    // Reset file input
-    event.target.value = '';
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageUrl: data.imageUrl })
+      })
+      .then(res => res.json())
+      .then(prediction => {
+        const label = prediction.label || "unknown";
+        const confidence = prediction.confidence ? (prediction.confidence * 100).toFixed(1) + "%" : "";
+
+        let alertMsg = "";
+        if (label === "offensive") alertMsg = "⚠️ Offensive meme detected!";
+        else if (label === "slight") alertMsg = "🟡 Slightly offensive meme detected!";
+        else alertMsg = "✅ Safe meme";
+
+        // Display message and prediction in chat
+        socket.emit('image-upload', { imageUrl: data.imageUrl, label: alertMsg, confidence });
+
+        //alert(alertMsg);
+      });
+    } else {
+      alert('Upload failed');
+    }
+  })
+  .catch(error => {
+    console.error('Upload error:', error);
+    alert('Upload failed');
+  });
+
+  event.target.value = '';
 }
+
 
 function scrollToBottom() {
     const chatMessages = document.getElementById('chat-messages');

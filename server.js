@@ -5,6 +5,8 @@ const multer = require('multer');
 const path = require('path');
 const cors = require('cors');
 const fs = require('fs');
+const axios = require('axios');
+const FormData = require('form-data');
 
 const app = express();
 const server = http.createServer(app);
@@ -61,6 +63,9 @@ const upload = multer({
 // Store connected users
 const users = new Map();
 
+const MODEL_API_URL = "https://subcommissarial-unregimented-kip.ngrok-free.dev/predict";
+
+
 // Socket.IO connection handling
 io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
@@ -88,19 +93,54 @@ io.on('connection', (socket) => {
   });
 
   // Handle image uploads
-  socket.on('image-upload', (data) => {
-    const username = users.get(socket.id) || 'Anonymous';
-    const messageData = {
+// Handle image uploads
+socket.on('image-upload', async (data) => {
+  const username = users.get(socket.id) || 'Anonymous';
+  const localPath = path.join(__dirname, data.imageUrl);
+
+  try {
+    const formData = new FormData();
+    formData.append('image', fs.createReadStream(localPath));
+
+    const response = await axios.post(MODEL_API_URL, formData, {
+      headers: { ...formData.getHeaders() },
+    });
+
+    const result = response.data;
+    console.log('🔍 Model prediction →', result);
+
+    const label = result.label || "Unknown";
+    const confidence = result.confidence ? (result.confidence * 100).toFixed(1) + "%" : "";
+    const flagged = ["very_offensive", "hateful_offensive"].includes(label.toLowerCase());
+
+    io.emit('message', {
       id: Date.now() + Math.random(),
-      username: username,
+      username,
       imageUrl: data.imageUrl,
       timestamp: new Date().toISOString(),
-      type: 'image'
-    };
-    
-    io.emit('message', messageData);
-    console.log(`Image uploaded by ${username}`);
-  });
+      type: 'image',
+      label,
+      confidence,
+      flagged
+    });
+
+  } catch (err) {
+    console.error("❌ Error sending image to model:", err.message);
+  }
+});
+
+
+
+
+    // Optionally send a private alert if meme is offensive
+    /*if (prediction === "offensive") {
+      io.to(socket.id).emit('alert', { message: "⚠️ Offensive meme detected!" });
+    }
+
+  } catch (error) {
+    console.error("Error sending image to model:", error.message);
+  }
+});*/
 
   // Handle user typing
   socket.on('typing', (data) => {
@@ -133,6 +173,28 @@ app.post('/upload', upload.single('image'), (req, res) => {
     res.status(500).json({ error: 'Upload failed' });
   }
 });
+
+// 🔹 Route to check offensiveness via model API (ngrok URL)
+app.post('/check-offensive', async (req, res) => {
+  try {
+    const { imageUrl } = req.body;
+    const fullImageUrl = `http://localhost:${PORT}${imageUrl}`;
+    // Send the uploaded image URL to your model API
+    const response = await fetch(MODEL_API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image_url: fullImageUrl })
+    });
+
+    const result = await response.json();
+    res.json(result);
+
+  } catch (error) {
+    console.error("Model API error:", error);
+    res.status(500).json({ error: "Model API request failed" });
+  }
+});
+
 
 // Serve the main page
 app.get('/', (req, res) => {
