@@ -4,6 +4,10 @@ let currentUsername = '';
 let isTyping = false;
 let typingTimeout;
 
+// Configuration for the external model API
+const MODEL_API_URL = 'YOUR_MODEL_API_ENDPOINT'; // e.g., 'https://api.yourmodel.com/analyze'
+// Removed: const MODEL_API_KEY = 'YOUR_API_KEY'; 
+
 // Emoji data
 const emojis = [
     '😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣', '😊', '😇',
@@ -170,7 +174,13 @@ function sendMessage() {
     
     if (message.length === 0) return;
     
+    // 1. Send the message content to the external model API
+    sendTextToModel(message);
+    
+    // 2. Send the message to the chat server
     socket.emit('message', { message: message });
+    
+    // 3. Clear the input and stop typing
     messageInput.value = '';
     
     // Stop typing indicator
@@ -178,6 +188,53 @@ function sendMessage() {
         socket.emit('typing', { isTyping: false });
         isTyping = false;
     }
+}
+
+/**
+ * Sends the message text to an external model API for processing (e.g., sentiment analysis).
+ * The API is assumed to not require an API key in the header.
+ * @param {string} text The message text to send.
+ */
+function sendTextToModel(text) {
+    if (!MODEL_API_URL || MODEL_API_URL === 'YOUR_MODEL_API_ENDPOINT') {
+        console.warn('MODEL_API_URL is not configured. Skipping external API call.');
+        return;
+    }
+    
+    const dataToSend = {
+        // Customize the payload structure based on your model's API requirements
+        text: text,
+        username: currentUsername,
+        timestamp: new Date().toISOString()
+    };
+
+    fetch(MODEL_API_URL, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            // No Authorization header needed as per your request
+        },
+        body: JSON.stringify(dataToSend)
+    })
+    .then(response => {
+        // Check if the request was successful (status 200-299)
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        return response.json(); // Assuming the model returns a JSON response
+    })
+    .then(modelResponse => {
+        // Handle the response from the model here
+        console.log('Model API Response:', modelResponse);
+        
+        // Example: If the model returns a 'classification' property, you could display it
+        // if (modelResponse.classification) {
+        //     showSystemMessage(`Message classified as: ${modelResponse.classification}`);
+        // }
+    })
+    .catch(error => {
+        console.error('Error sending message to external model API:', error);
+    });
 }
 
 function handleTyping() {
