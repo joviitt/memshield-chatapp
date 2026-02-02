@@ -19,6 +19,9 @@ const io = socketIo(server, {
 
 const PORT = process.env.PORT || 3000;
 
+const userMessageHistory = new Map();
+const MAX_CONTEXT_MESSAGES = 5;   // 👈 tune this (3–5 is ideal)
+
 // Middleware
 app.use(cors());
 app.use(express.json());
@@ -80,6 +83,22 @@ io.on('connection', (socket) => {
   // Handle text messages
   socket.on('message', (data) => {
     const username = users.get(socket.id) || 'Anonymous';
+    // Initialize history if not exists
+    if (!userMessageHistory.has(socket.id)) {
+      userMessageHistory.set(socket.id, []);
+    }
+
+    const history = userMessageHistory.get(socket.id);
+
+    // Store message
+    history.push(data.message);
+
+    // Keep only last N messages
+    if (history.length > MAX_CONTEXT_MESSAGES) {
+      history.shift();
+    }
+
+    userMessageHistory.set(socket.id, history);
     const messageData = {
       id: Date.now() + Math.random(),
       username: username,
@@ -101,7 +120,10 @@ socket.on('image-upload', async (data) => {
   try {
     const formData = new FormData();
     formData.append('image', fs.createReadStream(localPath));
+    const history = userMessageHistory.get(socket.id) || [];
+    const contextualText = history.join(" ");
 
+    formData.append('text', contextualText);
     const response = await axios.post(MODEL_API_URL, formData, {
       headers: { ...formData.getHeaders() },
     });
@@ -115,13 +137,12 @@ socket.on('image-upload', async (data) => {
 
     io.emit('message', {
       id: Date.now() + Math.random(),
+      type: 'image',
       username,
       imageUrl: data.imageUrl,
+      label: result.label,
+      analysis: result,
       timestamp: new Date().toISOString(),
-      type: 'image',
-      label,
-      confidence,
-      flagged
     });
 
   } catch (err) {
@@ -152,6 +173,7 @@ socket.on('image-upload', async (data) => {
   socket.on('disconnect', () => {
     const username = users.get(socket.id);
     if (username) {
+      userMessageHistory.delete(socket.id);
       socket.broadcast.emit('user-left', username);
       users.delete(socket.id);
       console.log(`${username} left the chat`);

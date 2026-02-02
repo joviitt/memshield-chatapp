@@ -5,7 +5,7 @@ let isTyping = false;
 let typingTimeout;
 
 // Configuration for the external model API
-const MODEL_API_URL = 'YOUR_MODEL_API_ENDPOINT'; // e.g., 'https://api.yourmodel.com/analyze'
+const MODEL_API_URL = 'https://subcommissarial-unregimented-kip.ngrok-free.dev/'; // e.g., 'https://api.yourmodel.com/analyze'
 // Removed: const MODEL_API_KEY = 'YOUR_API_KEY'; 
 
 // Emoji data
@@ -295,24 +295,37 @@ function createMessageElement(data) {
         messageImage.onclick = () => window.open(data.imageUrl, '_blank');
         messageBubble.appendChild(messageImage);
 
+        // Existing prediction label (KEEP THIS)
         if (data.label) {
             const predLabel = document.createElement('div');
             predLabel.className = 'prediction-label';
 
-            if (["very_offensive", "hateful_offensive"].includes(data.label.toLowerCase())) {
+            if (data.label.toLowerCase() === "offensive") {
                 predLabel.classList.add('offensive');
-            } else if (["slight_offensive"].includes(data.label.toLowerCase())) {
-                predLabel.classList.add('slight');
             } else {
-               predLabel.classList.add('not_offensive');
+                predLabel.classList.add('not_offensive');
             }
 
-        predLabel.textContent = data.label.replaceAll("_", " ");
-        messageBubble.appendChild(predLabel);
+            predLabel.textContent = data.label.replaceAll("_", " ");
+            messageBubble.appendChild(predLabel);
         }
 
+        // 🔴 ADD THIS BLOCK (Reasoning / Warning Card)
+        if (data.analysis && data.analysis.label === "offensive") {
+            const warning = document.createElement('div');
+            warning.className = 'content-warning';
 
+            warning.innerHTML = `
+                <strong>⚠ Content Warning</strong><br>
+                <span>${data.analysis.explanation}</span><br>
+                <em>Category:</em> ${data.analysis.categories?.join(', ') || 'General'}<br>
+                <em>Relevant law:</em> ${data.analysis.laws?.join(', ') || 'N/A'}
+            `;
+
+            messageBubble.appendChild(warning);
+        }
     }
+
     
     // Add metadata
     const messageMeta = document.createElement('div');
@@ -453,7 +466,6 @@ function handleImageUpload(event) {
 
         let alertMsg = "";
         if (label === "offensive") alertMsg = "⚠️ Offensive meme detected!";
-        else if (label === "slight") alertMsg = "🟡 Slightly offensive meme detected!";
         else alertMsg = "✅ Safe meme";
 
         // Display message and prediction in chat
