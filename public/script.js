@@ -311,16 +311,20 @@ function createMessageElement(data) {
         }
 
         // 🔴 ADD THIS BLOCK (Reasoning / Warning Card)
-        if (data.analysis && data.analysis.label === "offensive") {
+        if ( data.analysis &&
+             data.analysis.label &&
+             data.analysis.label.toLowerCase() !== "not_offensive") {
+
             const warning = document.createElement('div');
             warning.className = 'content-warning';
 
             warning.innerHTML = `
-                <strong>⚠ Content Warning</strong><br>
-                <span>${data.analysis.explanation}</span><br>
-                <em>Category:</em> ${data.analysis.categories?.join(', ') || 'General'}<br>
-                <em>Relevant law:</em> ${data.analysis.laws?.join(', ') || 'N/A'}
-            `;
+                <strong>⚠ Content Warning</strong>
+                <div>${data.analysis.explanation}</div>
+                <div><em>Category:</em> ${data.analysis.categories?.join(', ') || 'General'}</div>
+                <div><em>Relevant law:</em> ${data.analysis.laws?.join(', ') || 'N/A'}</div>
+                `;
+
 
             messageBubble.appendChild(warning);
         }
@@ -446,41 +450,25 @@ function handleImageUpload(event) {
   const formData = new FormData();
   formData.append('image', file);
 
-  fetch('/upload', {
-    method: 'POST',
-    body: formData
-  })
-  .then(response => response.json())
-  .then(data => {
-    if (data.imageUrl) {
-      // Step 2: Send image URL to backend for model prediction
-      fetch('/check-offensive', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageUrl: data.imageUrl })
-      })
-      .then(res => res.json())
-      .then(prediction => {
-        const label = prediction.label || "unknown";
-        const confidence = prediction.confidence ? (prediction.confidence * 100).toFixed(1) + "%" : "";
-
-        let alertMsg = "";
-        if (label === "offensive") alertMsg = "⚠️ Offensive meme detected!";
-        else alertMsg = "✅ Safe meme";
-
-        // Display message and prediction in chat
-        socket.emit('image-upload', { imageUrl: data.imageUrl, label: alertMsg, confidence });
-
-        //alert(alertMsg);
-      });
-    } else {
-      alert('Upload failed');
-    }
-  })
-  .catch(error => {
-    console.error('Upload error:', error);
+ fetch('/upload', {
+  method: 'POST',
+  body: formData
+})
+.then(response => response.json())
+.then(data => {
+  if (data.imageUrl) {
+    socket.emit('image-upload', {
+      imageUrl: data.imageUrl
+    });
+  } else {
     alert('Upload failed');
-  });
+  }
+})
+.catch(error => {
+  console.error('Upload error:', error);
+  alert('Upload failed');
+});
+
 
   event.target.value = '';
 }

@@ -68,7 +68,6 @@ const users = new Map();
 
 const MODEL_API_URL = "https://subcommissarial-unregimented-kip.ngrok-free.dev/predict";
 
-
 // Socket.IO connection handling
 io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
